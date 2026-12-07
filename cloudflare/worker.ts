@@ -1,4 +1,4 @@
-import './worker-types';
+//import './worker-types';
 import { ApiEnv, handleApiRequest } from '../src/shared/apiRouter';
 import { DbAdapter } from '../src/shared/dbAdapter';
 
