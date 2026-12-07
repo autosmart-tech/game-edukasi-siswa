@@ -1,4 +1,4 @@
-name = "mis-unggulan-al-quran-3d"
+name = "roblox-game-edukasi-siswa"
 main = "cloudflare/worker.ts"
 compatibility_date = "2025-05-01"
 
@@ -10,8 +10,6 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "mis-al-quran-db"
-# Jalankan: npx wrangler d1 create mis-al-quran-db
-# Lalu tempel database_id yang muncul di terminal ke baris di bawah ini:
 database_id = "9774674e-a9eb-434b-b4a8-a00c6a3bac89"
 
 [[durable_objects.bindings]]
