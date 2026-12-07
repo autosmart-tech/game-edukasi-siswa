@@ -1,0 +1,23 @@
+name = "mis-unggulan-al-quran-3d"
+main = "cloudflare/worker.ts"
+compatibility_date = "2025-05-01"
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mis-al-quran-db"
+# Jalankan: npx wrangler d1 create mis-al-quran-db
+# Lalu tempel database_id yang muncul di terminal ke baris di bawah ini:
+database_id = "GANTI_DENGAN_DATABASE_ID_DARI_WRANGLER"
+
+[[durable_objects.bindings]]
+name = "MABAR_ROOM"
+class_name = "MabarRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MabarRoom"]

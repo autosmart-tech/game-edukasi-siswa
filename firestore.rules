@@ -1,0 +1,315 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(e) {
+      return e is string && e.size() >= 5 && e.size() <= 120 && e.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'pemudadigital8@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email != null && exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email)))
+      );
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function hasTeacherProfile() {
+      return exists(/databases/$(database)/documents/teachers/$(request.auth.uid));
+    }
+
+    function teacherData() {
+      return get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data;
+    }
+
+    function isValidGrade(g) {
+      return g is int && g >= 1 && g <= 6;
+    }
+
+    function isValidSubject(s) {
+      return s is string && s.size() >= 2 && s.size() <= 40;
+    }
+
+    function isValidHex(c) {
+      return c is string && c.size() == 7 && c.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    // Entity Validators
+    function isValidTeacher(data, teacherId) {
+      return data.keys().hasAll(['uid', 'displayName', 'schoolName', 'assignedGrade', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'schoolName', 'assignedGrade', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == teacherId
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 100
+        && isValidGrade(data.assignedGrade)
+        && data.role is string && data.role in ['teacher', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminEmailDoc(data, emailId) {
+      return data.keys().hasAll(['email', 'label', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['email', 'label', 'addedByUid', 'createdAt'])
+        && isValidEmailKey(data.email)
+        && data.email == emailId
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 80
+        && isValidId(data.addedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll(['gameTitle', 'gameByline', 'schoolName', 'footerText', 'updatedByName', 'updatedAt'])
+        && data.keys().hasOnly(['gameTitle', 'gameByline', 'schoolName', 'footerText', 'updatedByName', 'updatedAt'])
+        && data.gameTitle is string && data.gameTitle.size() >= 2 && data.gameTitle.size() <= 80
+        && data.gameByline is string && data.gameByline.size() <= 50
+        && data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 100
+        && data.footerText is string && data.footerText.size() <= 100
+        && data.updatedByName is string && data.updatedByName.size() >= 2 && data.updatedByName.size() <= 80
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubjectDoc(data, subjectId) {
+      return data.keys().hasAll(['id', 'nama', 'namaPendek', 'deskripsi', 'warnaAksen', 'warnaBadge', 'warnaGate', 'scopeGrade', 'teacherUid', 'teacherName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'nama', 'namaPendek', 'deskripsi', 'warnaAksen', 'warnaBadge', 'warnaGate', 'scopeGrade', 'teacherUid', 'teacherName', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == subjectId
+        && data.id.size() >= 2 && data.id.size() <= 40
+        && data.nama is string && data.nama.size() >= 2 && data.nama.size() <= 60
+        && data.namaPendek is string && data.namaPendek.size() >= 2 && data.namaPendek.size() <= 24
+        && data.deskripsi is string && data.deskripsi.size() >= 2 && data.deskripsi.size() <= 160
+        && isValidHex(data.warnaAksen)
+        && isValidHex(data.warnaBadge)
+        && data.warnaGate is int && data.warnaGate >= 0 && data.warnaGate <= 16777215
+        && data.scopeGrade is int && data.scopeGrade >= 0 && data.scopeGrade <= 6
+        && isValidId(data.teacherUid)
+        && data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll(['subject', 'grade', 'soal', 'pilihan', 'jawaban', 'pembahasan', 'teacherUid', 'teacherName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['subject', 'grade', 'soal', 'pilihan', 'jawaban', 'pembahasan', 'teacherUid', 'teacherName', 'createdAt', 'updatedAt'])
+        && isValidSubject(data.subject)
+        && isValidGrade(data.grade)
+        && data.soal is string && data.soal.size() >= 5 && data.soal.size() <= 500
+        && data.pilihan is list && data.pilihan.size() == 4
+        && data.pilihan[0] is string && data.pilihan[0].size() >= 1 && data.pilihan[0].size() <= 160
+        && data.pilihan[1] is string && data.pilihan[1].size() >= 1 && data.pilihan[1].size() <= 160
+        && data.pilihan[2] is string && data.pilihan[2].size() >= 1 && data.pilihan[2].size() <= 160
+        && data.pilihan[3] is string && data.pilihan[3].size() >= 1 && data.pilihan[3].size() <= 160
+        && data.jawaban is int && data.jawaban >= 0 && data.jawaban <= 3
+        && data.pembahasan is string && data.pembahasan.size() >= 1 && data.pembahasan.size() <= 300
+        && isValidId(data.teacherUid)
+        && data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentResult(data) {
+      return data.keys().hasAll(['studentName', 'absen', 'schoolName', 'grade', 'subject', 'score', 'coins', 'livesLeft', 'gatesCleared', 'status', 'createdAt'])
+        && data.keys().hasOnly(['studentName', 'absen', 'schoolName', 'grade', 'subject', 'score', 'coins', 'livesLeft', 'gatesCleared', 'status', 'createdAt'])
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 60
+        && data.absen is string && data.absen.size() >= 1 && data.absen.size() <= 20
+        && data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 80
+        && isValidGrade(data.grade)
+        && isValidSubject(data.subject)
+        && data.score is int && data.score >= 0 && data.score <= 5000
+        && data.coins is int && data.coins >= 0 && data.coins <= 100
+        && data.livesLeft is int && data.livesLeft >= 0 && data.livesLeft <= 3
+        && data.gatesCleared is int && data.gatesCleared >= 0 && data.gatesCleared <= 5
+        && data.status is string && data.status in ['Selesai', 'Belum Selesai']
+        && data.createdAt is timestamp;
+    }
+
+    // Admins registry (read-only by owner/admin)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Authorized Kepala Sekolah / Admin Emails
+    match /adminEmails/{emailId} {
+      allow get: if isVerified() && isValidEmailKey(emailId) && (isAdmin() || request.auth.token.email == emailId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidEmailKey(emailId)
+        && isValidAdminEmailDoc(incoming(), emailId)
+        && incoming().addedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidEmailKey(emailId);
+    }
+
+    // Live Game Title & School Settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update: if isValidId(settingId)
+        && settingId == 'appConfig'
+        && isVerified()
+        && (isAdmin() || hasTeacherProfile())
+        && isValidAppSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Teachers Collection: each Guru Kelas manages only their own profile; Admin/Kepsek can list & manage all
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId) && (isOwner(teacherId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(teacherId)
+        && isVerified()
+        && isValidTeacher(incoming(), teacherId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().role == 'teacher');
+
+      allow update: if isValidId(teacherId)
+        && isVerified()
+        && isValidTeacher(incoming(), teacherId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(teacherId)
+            && incoming().role == existing().role
+            && incoming().assignedGrade == existing().assignedGrade
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'schoolName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(teacherId) && isAdmin();
+    }
+
+    // Dynamic Subjects Collection: public read for menu; create/delete by verified Teachers or Admin
+    match /subjects/{subjectId} {
+      allow get: if isValidId(subjectId);
+      allow list: if true;
+
+      allow create: if isValidId(subjectId)
+        && isVerified()
+        && isValidSubjectDoc(incoming(), subjectId)
+        && incoming().teacherUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (hasTeacherProfile() && (incoming().scopeGrade == 0 || incoming().scopeGrade == teacherData().assignedGrade))
+        );
+
+      allow update: if isValidId(subjectId)
+        && isVerified()
+        && isValidSubjectDoc(incoming(), subjectId)
+        && incoming().id == existing().id
+        && incoming().teacherUid == existing().teacherUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().teacherUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nama', 'namaPendek', 'deskripsi', 'warnaAksen', 'warnaBadge', 'warnaGate', 'scopeGrade', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(subjectId)
+        && isVerified()
+        && (isAdmin() || existing().teacherUid == request.auth.uid);
+    }
+
+    // Questions Collection: public read for students playing; create/update/delete strictly by owning class teacher or Admin
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId);
+      allow list: if true;
+
+      allow create: if isValidId(questionId)
+        && isVerified()
+        && isValidQuestion(incoming())
+        && incoming().teacherUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (hasTeacherProfile() && teacherData().assignedGrade == incoming().grade)
+        );
+
+      allow update: if isValidId(questionId)
+        && isVerified()
+        && isValidQuestion(incoming())
+        && incoming().teacherUid == existing().teacherUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().teacherUid == request.auth.uid
+            && hasTeacherProfile()
+            && teacherData().assignedGrade == incoming().grade
+            && incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'soal', 'pilihan', 'jawaban', 'pembahasan', 'teacherName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(questionId)
+        && isVerified()
+        && (isAdmin() || existing().teacherUid == request.auth.uid);
+    }
+
+    // Student Results Collection: students submit valid scores; ONLY Guru Kelas of that grade or Admin/Kepsek can read!
+    match /studentResults/{resultId} {
+      allow get: if isValidId(resultId)
+        && isVerified()
+        && (
+          isAdmin() ||
+          (hasTeacherProfile() && teacherData().assignedGrade == existing().grade)
+        );
+
+      allow list: if isVerified()
+        && (
+          isAdmin() ||
+          (hasTeacherProfile() && teacherData().assignedGrade == existing().grade)
+        );
+
+      allow create: if isValidId(resultId)
+        && isValidStudentResult(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(resultId) && isAdmin();
+    }
+  }
+}
